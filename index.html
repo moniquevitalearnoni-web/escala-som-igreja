@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Escala do Som — Igreja</title>
+<title>Escala do Som — Congregação Cristã no Brasil</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎚️</text></svg>">
 <style>
   :root{
     --bg:#f4f1ea; --card:#fffdf9; --ink:#26221b; --muted:#7a7264; --line:#e7dfd0;
@@ -69,7 +70,7 @@
 <div class="wrap">
   <header>
     <h1>🎚️ Escala do Som</h1>
-    <p>Toque nos dias livres que você pode fazer e confirme.<br>Terça 19h30 · Quinta 20h · Domingo 18h30</p>
+    <p><b>Congregação Cristã no Brasil</b><br>Toque nos dias livres que você pode fazer e confirme.<br>Terça 19h30 · Quinta 20h · Domingo 18h30</p>
   </header>
 
   <div class="panel">
@@ -260,7 +261,7 @@ $("confirm").onclick = async () => {
   const r = await api("claim",{operator:me, pin:$("pin").value, dates:[...selected]});
   if(r.error){ alert(r.error); claims = r.claims || claims; selected.clear(); return render(); }
   claims = r.claims; selected.clear(); render();
-  alert(`Pronto, ${firstName(me)}! Seus dias estão confirmados na escala. 🙏`);
+  alert(`Pronto, ${firstName(me)}! Seus dias estão confirmados na escala.`);
 };
 $("prev").onclick = () => { view = new Date(view.getFullYear(), view.getMonth()-1, 1); selected.clear(); render(); };
 $("next").onclick = () => { view = new Date(view.getFullYear(), view.getMonth()+1, 1); selected.clear(); render(); };
@@ -269,7 +270,7 @@ function scaleText(){
   const nomeMes = view.toLocaleDateString("pt-BR",{month:"long", year:"numeric"});
   const lines = servicesOf(view).map(s =>
     `${fmtDate(s.dt)} (${fmtDay(s.dt)} ${s.time}) — ${claims[s.iso] || "⚠️ SEM OPERADOR"}`);
-  return `🎚️ *Escala do Som — ${nomeMes}*\n\n` + lines.join("\n");
+  return `ApdD irmãos! 🎚️ *Escala do Som — Congregação Cristã no Brasil — ${nomeMes}*\n\n` + lines.join("\n");
 }
 async function copyText(t, ok){
   try{ await navigator.clipboard.writeText(t); alert(ok); }
@@ -282,8 +283,8 @@ $("today").onclick = () => {
   if(!s) return alert("Hoje não tem culto (terça, quinta e domingo).");
   const who = claims[iso], now = new Date();
   copyText(who
-    ? `🎚️ Lembrete: hoje (${fmtDay(now)} ${s.time}) o som é com *${who}*. Deus abençoe! 🙏`
-    : `⚠️ Hoje (${fmtDay(now)} ${s.time}) ainda estamos *sem operador de som*. Quem pode fazer?`,
+    ? `ApdD irmãos! 🎚️ Hoje (${fmtDay(now)} ${s.time}) o som é com *${who}*.`
+    : `ApdD irmãos! ⚠️ Hoje (${fmtDay(now)} ${s.time}) ainda estamos *sem operador de som*. Quem pode fazer?`,
     "Lembrete copiado. É só colar no grupo do WhatsApp.");
 };
 
