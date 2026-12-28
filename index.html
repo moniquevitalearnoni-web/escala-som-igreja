@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escala do Som — Igreja</title>
+<style>
+  :root{--bg:#f6f4ef;--card:#fff;--ink:#22201c;--muted:#6f6a61;--line:#e5ded2;--green:#1e7d4f;--greenbg:#e3f3ea;--taken:#f1ece3;--accent:#8a5a12;--red:#b3261e}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+  h1{font-size:26px;margin:8px 0 4px} .sub{color:var(--muted);margin:0 0 18px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+  label{font-size:13px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px}
+  select,input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:16px;background:#fff}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media(max-width:560px){.row{grid-template-columns:1fr}}
+  .day{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+  .date{min-width:86px} .date b{display:block;font-size:17px} .date span{color:var(--muted);font-size:13px}
+  .who{flex:1} .free{color:var(--green);font-weight:700} .taken{color:var(--muted);font-weight:600}
+  button{border:0;border-radius:10px;padding:11px 16px;font-size:15px;font-weight:700;cursor:pointer}
+  .pick{background:var(--green);color:#fff} .picked{background:#fff;color:var(--green);border:2px solid var(--green)}
+  .cancel{background:#fff;color:var(--red);border:1px solid #ecc9c6}
+  .main{width:100%;background:var(--ink);color:#fff;padding:15px;font-size:16px;margin-top:6px}
+  .ghost{width:100%;background:#fff;border:1px solid var(--line);color:var(--ink);margin-top:10px}
+  .msg{white-space:pre-wrap;background:var(--taken);border-radius:10px;padding:12px;font-size:14px;display:none;margin-top:12px}
+  .note{font-size:13px;color:var(--muted);line-height:1.5}
+  .badge{display:inline-block;background:var(--greenbg);color:var(--green);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎚️ Escala do Som</h1>
+  <p class="sub">Escolha seu nome, toque nos dias livres que você pode fazer e confirme. Um operador por culto.</p>
+
+  <div class="panel">
+    <div class="row">
+      <div><label>Seu nome</label><select id="operator"></select></div>
+      <div><label>Mês da escala</label><input type="month" id="month"></div>
+    </div>
+    <div style="margin-top:12px"><label>Seu PIN de 4 dígitos (na primeira vez, você cria)</label>
+      <input id="pin" inputmode="numeric" maxlength="4" placeholder="••••"></div>
+    <p class="note">Terça 19h30 · Quinta 20h · Domingo 18h30. Dia já escolhido fica travado com o nome de quem pegou.</p>
+  </div>
+
+  <div id="days"></div>
+
+  <button class="main" id="confirm">Confirmar dias escolhidos</button>
+  <button class="ghost" id="share">Copiar escala do mês para o WhatsApp</button>
+  <button class="ghost" id="today">Copiar lembrete de hoje para o WhatsApp</button>
+  <div class="msg" id="msg"></div>
+  <p class="note" id="status"></p>
+</div>
+
+<script>
+// ===== CONFIGURAÇÃO (Alexandre edita aqui) =====
+const CONFIG = {
+  // Cole aqui a URL do Apps Script depois de publicar (termina em /exec).
+  // Vazio = modo teste neste aparelho (localStorage).
+  apiUrl: "https://script.google.com/macros/s/AKfycbwOvasebL-6Os9ePFoqwt78X5rrWPwAV0RqOTDfojX6zPuFBPrLUcBgLkvp1aZLDl0T/exec",
+  operators: ["Alexandre", "Rogério", "Rogério Vitale", "Felipe", "Roberto", "Operador 6", "Operador 7"],
+  admin: "Alexandre",
+  times: {2:"19h30", 4:"20h", 0:"18h30"} // ter, qui, dom
+};
+// ==============================================
+
+const $ = id => document.getElementById(id);
+const selected = new Set();
+let claims = {}; // "2027-01-05" -> "Felipe"
+
+function monthServices(ym){
+  const [y,m] = ym.split("-").map(Number);
+  const out = [];
+  const last = new Date(y, m, 0).getDate();
+  for(let d=1; d<=last; d++){
+    const dt = new Date(y, m-1, d);
+    if([0,2,4].includes(dt.getDay())){
+      const iso = `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+      out.push({iso, dt, time: CONFIG.times[dt.getDay()]});
+    }
+  }
+  return out;
+}
+const fmtDay = dt => dt.toLocaleDateString("pt-BR",{weekday:"long"}).replace("-feira","");
+const fmtDate = dt => dt.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
+
+async function api(action, payload={}){
+  if(!CONFIG.apiUrl){ // modo teste local
+    const key="escala-som-claims";
+    const all = JSON.parse(localStorage.getItem(key)||"{}");
+    if(action==="list") return {claims: all};
+    if(action==="claim"){
+      for(const iso of payload.dates){ if(all[iso] && all[iso]!==payload.operator) return {error:`${iso} já foi pego por ${all[iso]}`}; }
+      payload.dates.forEach(iso=>all[iso]=payload.operator);
+    }
+    if(action==="cancel"){ delete all[payload.date]; }
+    localStorage.setItem(key, JSON.stringify(all));
+    return {claims: all};
+  }
+  const res = await fetch(CONFIG.apiUrl, {method:"POST", headers:{"Content-Type":"text/plain"},
+    body: JSON.stringify({action, ...payload})});
+  return res.json();
+}
+
+async function load(){
+  $("status").textContent = CONFIG.apiUrl ? "" : "Modo teste neste aparelho — falta conectar a planilha para valer para todos.";
+  const r = await api("list");
+  claims = r.claims || {};
+  render();
+}
+
+function render(){
+  const me = $("operator").value;
+  const box = $("days"); box.innerHTML = "";
+  for(const s of monthServices($("month").value)){
+    const who = claims[s.iso];
+    const div = document.createElement("div"); div.className="day";
+    let right;
+    if(!who){
+      const on = selected.has(s.iso);
+      right = `<div class="who free">Livre</div><button class="${on?"picked":"pick"}" data-pick="${s.iso}">${on?"✓ Escolhido":"Eu faço"}</button>`;
+    } else if(who===me || me===CONFIG.admin){
+      right = `<div class="who taken">${who} <span class="badge">confirmado</span></div><button class="cancel" data-cancel="${s.iso}">Liberar</button>`;
+    } else {
+      right = `<div class="who taken">${who}</div>`;
+    }
+    div.innerHTML = `<div class="date"><b>${fmtDate(s.dt)}</b><span>${fmtDay(s.dt)} · ${s.time}</span></div>${right}`;
+    box.appendChild(div);
+  }
+  box.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{
+    selected.has(b.dataset.pick) ? selected.delete(b.dataset.pick) : selected.add(b.dataset.pick);
+    render();
+  });
+  box.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{
+    if(!validPin()) return;
+    if(!confirm("Liberar este dia? Ele volta a ficar livre para outro operador.")) return;
+    const r = await api("cancel",{operator:me,pin:$("pin").value,date:b.dataset.cancel});
+    if(r.error) return alert(r.error);
+    claims = r.claims; render();
+  });
+  $("confirm").textContent = selected.size ? `Confirmar ${selected.size} dia(s) escolhido(s)` : "Confirmar dias escolhidos";
+}
+
+function validPin(){
+  if(!/^\d{4}$/.test($("pin").value)){ alert("Digite seu PIN de 4 dígitos. Na primeira vez, escolha um e guarde."); return false; }
+  return true;
+}
+
+$("confirm").onclick = async()=>{
+  if(!selected.size) return alert("Toque em “Eu faço” nos dias livres que você pode fazer.");
+  if(!validPin()) return;
+  const r = await api("claim",{operator:$("operator").value,pin:$("pin").value,dates:[...selected]});
+  if(r.error){ alert(r.error); claims=r.claims||claims; selected.clear(); return render(); }
+  claims = r.claims; selected.clear(); render();
+  alert("Pronto! Seus dias estão confirmados na escala. 🙏");
+};
+
+function scaleText(){
+  const ym = $("month").value;
+  const nomeMes = new Date(ym+"-02").toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+  const lines = monthServices(ym).map(s=>{
+    const who = claims[s.iso] || "⚠️ SEM OPERADOR";
+    return `${fmtDate(s.dt)} (${fmtDay(s.dt)} ${s.time}) — ${who}`;
+  });
+  return `🎚️ *Escala do Som — ${nomeMes}*\n\n` + lines.join("\n");
+}
+$("share").onclick = async()=>{
+  const t = scaleText();
+  try{ await navigator.clipboard.writeText(t); alert("Escala copiada. É só colar no grupo do WhatsApp."); }
+  catch(e){ $("msg").style.display="block"; $("msg").textContent=t; }
+};
+$("today").onclick = async()=>{
+  const now = new Date();
+  const iso = now.toLocaleDateString("en-CA"); // YYYY-MM-DD local
+  const s = monthServices(iso.slice(0,7)).find(x=>x.iso===iso);
+  if(!s) return alert("Hoje não tem culto (terça, quinta e domingo).");
+  const who = claims[iso];
+  const t = who
+    ? `🎚️ Lembrete: hoje (${fmtDay(now)} ${s.time}) o som é com *${who}*. Deus abençoe! 🙏`
+    : `⚠️ Hoje (${fmtDay(now)} ${s.time}) ainda estamos *sem operador de som*. Quem pode fazer?`;
+  try{ await navigator.clipboard.writeText(t); alert("Lembrete copiado. É só colar no grupo do WhatsApp."); }
+  catch(e){ $("msg").style.display="block"; $("msg").textContent=t; }
+};
+
+$("operator").innerHTML = CONFIG.operators.map(o=>`<option>${o}</option>`).join("");
+const now = new Date();
+$("month").value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
+$("operator").onchange = render;
+$("month").onchange = ()=>{ selected.clear(); render(); };
+load();
+</script>
+</body>
+</html>
