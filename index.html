@@ -104,6 +104,7 @@
     <div id="list"></div>
   </div>
 
+  <button class="ghost" id="ics">📅 Adicionar meus dias ao calendário do celular</button>
   <button class="ghost" id="share">📋 Copiar escala do mês para o WhatsApp</button>
   <button class="ghost" id="today">🔔 Copiar lembrete de hoje para o WhatsApp</button>
   <div class="msg" id="msg"></div>
@@ -276,6 +277,36 @@ async function copyText(t, ok){
   try{ await navigator.clipboard.writeText(t); alert(ok); }
   catch(e){ $("msg").style.display="block"; $("msg").textContent=t; }
 }
+
+$("ics").onclick = () => {
+  const mine = Object.keys(claims).filter(iso => claims[iso] === me).sort();
+  if(!mine.length) return alert(`${firstName(me)} ainda não tem dia confirmado na escala. Escolha os dias livres e confirme primeiro.`);
+  const pad = n => String(n).padStart(2,"0");
+  const stamp = dt => `${dt.getFullYear()}${pad(dt.getMonth()+1)}${pad(dt.getDate())}T${pad(dt.getHours())}${pad(dt.getMinutes())}00`;
+  const events = mine.map(iso => {
+    const dt = new Date(iso+"T12:00:00");
+    const [h,m] = CONFIG.times[dt.getDay()].replace("h",":").padEnd(5,"0").split(":").map(Number);
+    const start = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), h, m||0);
+    const end = new Date(start.getTime() + 2*60*60*1000);
+    return ["BEGIN:VEVENT",
+      `UID:escala-som-${iso}-${me}@operadores-de-som`,
+      `DTSTAMP:${stamp(new Date())}`,
+      `DTSTART:${stamp(start)}`,
+      `DTEND:${stamp(end)}`,
+      `SUMMARY:🎚️ Som no culto — Congregação Cristã no Brasil`,
+      `DESCRIPTION:ApdD! Hoje o som é com você (${me}). Culto às ${CONFIG.times[dt.getDay()]}.`,
+      "BEGIN:VALARM","TRIGGER:-PT12H","ACTION:DISPLAY","DESCRIPTION:Amanhã o som no culto é com você.","END:VALARM",
+      "BEGIN:VALARM","TRIGGER:-PT3H","ACTION:DISPLAY","DESCRIPTION:Hoje o som no culto é com você. ApdD!","END:VALARM",
+      "END:VEVENT"].join("\r\n");
+  });
+  const ics = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Escala do Som//CCB//PT-BR",...events,"END:VCALENDAR"].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics],{type:"text/calendar"}));
+  a.download = `escala-som-${firstName(me).toLowerCase()}.ics`;
+  a.click(); URL.revokeObjectURL(a.href);
+  alert("Arquivo do calendário baixado. Abra ele e confirme para adicionar seus dias com lembrete no celular.");
+};
+
 $("share").onclick = () => copyText(scaleText(), "Escala copiada. É só colar no grupo do WhatsApp.");
 $("today").onclick = () => {
   const iso = new Date().toLocaleDateString("en-CA");
